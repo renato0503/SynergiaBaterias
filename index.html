@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Consultoria — Baterias em Usinas FV</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root{
+      --g1:#d7f5d5; --g2:#b0e3b5; --g3:#2d6a4f; --g4:#40916c; --g5:#95d5b2; --g6:#1b4332;
+    }
+    body { background: linear-gradient(to bottom right, var(--g1), var(--g2)); }
+    .card { background-color: #ffffffee; backdrop-filter: blur(6px); border: 1px solid var(--g5); }
+    .accent { background-color: var(--g3); color: #fff; }
+    .accent-light { background-color: var(--g4); color: #fff; }
+    .title { color: var(--g6); }
+    .muted { color: #14532d; }
+  </style>
+</head>
+<body class="text-gray-900">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useMemo, useState } = React;
+
+    const fmtBRL = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const pct = (n) => (n * 100).toFixed(1) + "%";
+    const uid = () => Math.random().toString(36).slice(2, 10);
+
+    function seed() {
+      const bat1 = { id: uid(), name: "Li-ion 50kWh", capacity_kWh: 50, eff_rt: 0.92, dod: 0.9, life_cycles: 4000, cost_per_kWh: 1800, install_cost: 18000 };
+      const bat2 = { id: uid(), name: "LFP 100kWh", capacity_kWh: 100, eff_rt: 0.94, dod: 0.9, life_cycles: 6000, cost_per_kWh: 1600, install_cost: 30000 };
+      const bat3 = { id: uid(), name: "NMC 30kWh", capacity_kWh: 30, eff_rt: 0.90, dod: 0.9, life_cycles: 3500, cost_per_kWh: 2000, install_cost: 12000 };
+
+      const inverters = [
+        { id: uid(), name: "Inv 30 kW", power_kW: 30, cost_per_kW: 800 },
+        { id: uid(), name: "Inv 60 kW", power_kW: 60, cost_per_kW: 750 },
+        { id: uid(), name: "Inv 100 kW", power_kW: 100, cost_per_kW: 700 },
+      ];
+
+      const site = {
+        irradiance_kWhpk_day: 4.8,
+        plant_dc_kWp: 300,
+        cycles_per_day: 0.8,
+        tariff_offpeak: 0.55,
+        tariff_peak: 1.20,
+        export_peak_price: 0.95,
+        demand_charge_savings_per_kW_month: 25,
+        discount_rate: 0.10,
+        life_years: 10,
+        opex_rate: 0.02,
+        replacement_rate: 0.25,
+        usd_brl: 5.2,
+      };
+
+      const costCenters = [
+        { id: uid(), name: "Instalação", monthlyCost: 80000 },
+        { id: uid(), name: "Transporte", monthlyCost: 30000 },
+        { id: uid(), name: "Licenciamento", monthlyCost: 20000 },
+        { id: uid(), name: "Administração", monthlyCost: 45000 },
+      ];
+
+      const suppliers = [
+        { id: uid(), name: "LithiumCorp", country: "CN" },
+        { id: uid(), name: "BR Inversores", country: "BR" },
+        { id: uid(), name: "GreenCables", country: "US" },
+      ];
+
+      const bom = [
+        { id: uid(), batteryId: bat1.id, component: "Células 18650", qty: 600, unitCost: 4.5, currency: "USD", supplierId: suppliers[0].id },
+        { id: uid(), batteryId: bat1.id, component: "BMS", qty: 1, unitCost: 2200, currency: "BRL", supplierId: suppliers[1].id },
+        { id: uid(), batteryId: bat1.id, component: "Gabinete IP65", qty: 1, unitCost: 1500, currency: "BRL", supplierId: suppliers[1].id },
+        { id: uid(), batteryId: bat1.id, component: "Cabos e conectores", qty: 1, unitCost: 180, currency: "USD", supplierId: suppliers[2].id },
+      ];
+
+      const projects = [
+        { id: uid(), batteryId: bat1.id, inverterId: inverters[0].id, qty: 3 },
+        { id: uid(), batteryId: bat2.id, inverterId: inverters[1].id, qty: 1 },
+      ];
+
+      return { batteries: [bat1, bat2, bat3], inverters, site, projects, costCenters, suppliers, bom };
+    }
+
+    function crf(i, n) { return i === 0 ? 1 / n : (i * Math.pow(1 + i, n)) / (Math.pow(1 + i, n) - 1); }
+
+    function App() {
+      const [state, setState] = useState(seed());
+      const [tab, setTab] = useState("cadastro");
+      const calc = useMemo(() => compute(state), [state]);
+
+      return (
+        <div className="max-w-7xl mx-auto p-6 space-y-6">
+          <header className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-semibold title">Consultoria Sustentável — Baterias FV</h1>
+              <p className="text-sm muted">Dimensionamento econômico e técnico com ERP simplificado</p>
+            </div>
+            <div className="flex gap-2">
+              <button className="accent px-3 py-2 rounded" onClick={() => setState(seed())}>Reiniciar</button>
+            </div>
+          </header>
+
+          <div className="grid md:grid-cols-4 gap-4">
+            <KPI title="Custo por kWh" value={fmtBRL(calc.kpis.lcoes)} />
+            <KPI title="Payback" value={Number.isFinite(calc.kpis.payback_years) ? calc.kpis.payback_years.toFixed(1) + ' anos' : '—'} />
+            <KPI title="ROI" value={pct(calc.kpis.roi)} />
+            <KPI title="Eficiência" value={pct(calc.kpis.weighted_eff)} />
+          </div>
+
+          <Tabs tab={tab} setTab={setTab} />
+
+          {tab === "cadastro" && <Cadastro state={state} setState={setState} />}
+          {tab === "ficha" && <FichaTecnica state={state} setState={setState} />}
+          {tab === "custos" && <ClassificacaoCustos state={state} setState={setState} />}
+          {tab === "erp" && <ERP state={state} calc={calc} setState={setState} />}
+          {tab === "kpis" && <Relatorios calc={calc} />}
+          {tab === "cenarios" && <Cenarios state={state} setState={setState} />}
+
+          <div className="card rounded-2xl shadow p-6 text-sm muted">
+            Cadastre modelos de bateria e inversores monte ficha técnica com componentes e fornecedores registre centros de custo defina projetos e observe custo por kWh margem de contribuição e ponto de equilíbrio o módulo de ERP consolida custos diretos indiretos e variáveis e gera relatórios e csv
+          </div>
+        </div>
+      );
+    }
+
+    function KPI({ title, value }) { return (<div className="card rounded-2xl shadow p-6"><div className="text-sm muted">{title}</div><div className="text-2xl font-semibold title">{value}</div></div>); }
+
+    function Tabs({ tab, setTab }) {
+      const tabs = [
+        { id: "cadastro", label: "Cadastro" },
+        { id: "ficha", label: "Ficha técnica" },
+        { id: "custos", label: "Classificação de custos" },
+        { id: "erp", label: "ERP e margens" },
+        { id: "kpis", label: "KPIs" },
+        { id: "cenarios", label: "Cenários" },
+      ];
+      return (
+        <div className="flex flex-wrap gap-2">
+          {tabs.map((t) => (
+            <button key={t.id} className={`px-3 py-1 rounded border ${tab === t.id ? 'accent' : 'card'}`} onClick={() => setTab(t.id)}>{t.label}</button>
+          ))}
+        </div>
+      );
+    }
+
+    function Num({ value, onChange, step = 1, min = 0 }) { return (<input type="number" className="w-full border rounded px-2 py-1" value={Number.isFinite(value)? value : 0} step={step} min={min} onChange={(e) => onChange(parseFloat(e.target.value||"0"))}/>); }
+    function Field({ label, children }) { return (<div className="grid gap-1"><label className="text-sm muted">{label}</label>{children}</div>); }
+
+    function Table({ cols, rows, keyFn }) {
+      return (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead><tr className="bg-green-100">{cols.map((c,i)=>(<th key={i} className="text-left px-3 py-2 font-medium text-green-900">{c.h}</th>))}</tr></thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={keyFn(r)} className="border-b">{cols.map((c, j) => (<td key={j} className="px-3 py-2 align-top">{c.r(r, i)}</td>))}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
+    function Cadastro({ state, setState }) {
+      function updateBattery(id, patch) { setState((st) => ({ ...st, batteries: st.batteries.map((b) => b.id === id ? { ...b, ...patch } : b) })); }
+      function removeBattery(id) { setState((st) => ({ ...st, batteries: st.batteries.filter((b) => b.id !== id), projects: st.projects.filter(p => p.batteryId !== id), bom: st.bom.filter(x => x.batteryId !== id) })); }
+      function updateInverter(id, patch) { setState((st) => ({ ...st, inverters: st.inverters.map((i) => i.id === id ? { ...i, ...patch } : i) })); }
+      function addBattery(){ setState((st)=>({...st,batteries:[...st.batteries,{ id: uid(), name: "Modelo", capacity_kWh: 50, eff_rt: 0.9, dod:0.9, life_cycles:4000, cost_per_kWh: 1700, install_cost: 15000 }]})); }
+      function addInverter(){ setState((st)=>({...st,inverters:[...st.inverters,{ id: uid(), name: "Inversor", power_kW: 30, cost_per_kW: 800 }]})); }
+      function addProject(){ setState((st)=>({...st,projects:[...st.projects,{ id: uid(), batteryId: st.batteries[0]?.id, inverterId: st.inverters[0]?.id, qty:1 }]})); }
+
+      return (
+        <div className="grid gap-6">
+          <section className="card rounded-2xl shadow p-6">
+            <div className="flex items-center justify-between mb-2"><h3 className="text-lg font-semibold title">Modelos de bateria</h3><div className="flex gap-2"><button className="accent-light px-3 py-1 rounded" onClick={addBattery}>Adicionar</button></div></div>
+            <Table cols={[{h:"Nome",r:(b)=>(<input className="border rounded px-2 py-1 w-full" value={b.name} onChange={(e)=>updateBattery(b.id,{name:e.target.value})}/>)},{h:"Cap kWh",r:(b)=>(<Num value={b.capacity_kWh} onChange={(n)=>updateBattery(b.id,{capacity_kWh:n})}/>)},{h:"Eficiência",r:(b)=>(<Num step={0.01} value={b.eff_rt} onChange={(n)=>updateBattery(b.id,{eff_rt:n})}/>)},{h:"DoD",r:(b)=>(<Num step={0.01} value={b.dod} onChange={(n)=>updateBattery(b.id,{dod:n})}/>)},{h:"Ciclos",r:(b)=>(<Num value={b.life_cycles} onChange={(n)=>updateBattery(b.id,{life_cycles:n})}/>)},{h:"Custo R$/kWh",r:(b)=>(<Num step={50} value={b.cost_per_kWh} onChange={(n)=>updateBattery(b.id,{cost_per_kWh:n})}/>)},{h:"Instalação R$",r:(b)=>(<Num step={500} value={b.install_cost} onChange={(n)=>updateBattery(b.id,{install_cost:n})}/>)},{h:"Ação",r:(b)=>(<button className="text-red-600" onClick={()=>removeBattery(b.id)}>Remover</button>)}]} rows={state.batteries} keyFn={(b)=>b.id}/>
+          </section>
+
+          <section className="card rounded-2xl shadow p-6">
+            <div className="flex items-center justify-between mb-2"><h3 className="text-lg font-semibold title">Inversores</h3><button className="accent-light px-3 py-1 rounded" onClick={addInverter}>Adicionar</button></div>
+            <Table cols={[{h:"Nome",r:(i)=>(<input className="border rounded px-2 py-1 w-full" value={i.name} onChange={(e)=>updateInverter(i.id,{name:e.target.value})}/>)},{h:"Pot kW",r:(i)=>(<Num value={i.power_kW} onChange={(n)=>updateInverter(i.id,{power_kW:n})}/>)},{h:"Custo R$/kW",r:(i)=>(<Num step={10} value={i.cost_per_kW} onChange={(n)=>updateInverter(i.id,{cost_per_kW:n})}/>) }]} rows={state.inverters} keyFn={(i)=>i.id}/>
+          </section>
+
+          <section className="card rounded-2xl shadow p-6">
+            <div className="flex items-center justify-between mb-2"><h3 className="text-lg font-semibold title">Projetos</h3><button className="accent-light px-3 py-1 rounded" onClick={addProject}>Adicionar</button></div>
+            <Table cols={[{h:"Bateria",r:(p)=>(<select className="border rounded px-2 py-1" value={p.batteryId} onChange={(e)=>setState((st)=>({...st,projects:st.projects.map(x=>x.id===p.id?{...x,batteryId:e.target.value}:x)}))}>{state.batteries.map((b)=>(<option key={b.id} value={b.id}>{b.name}</option>))}</select>)},{h:"Inversor",r:(p)=>(<select className="border rounded px-2 py-1" value={p.inverterId} onChange={(e)=>setState((st)=>({...st,projects:st.projects.map(x=>x.id===p.id?{...x,inverterId:e.target.value}:x)}))}>{state.inverters.map((i)=>(<option key={i.id} value={i.id}>{i.name}</option>))}</select>)},{h:"Quantidade",r:(p)=>(<Num value={p.qty} onChange={(n)=>setState((st)=>({...st,projects:st.projects.map(x=>x.id===p.id?{...x,qty:n}:x)}))}/>) }]} rows={state.projects} keyFn={(p)=>p.id}/>
+          </section>
+        </div>
+      );
+    }
+
+    function FichaTecnica({ state, setState }) {
+      function addItem(batteryId){ setState((st)=>({...st,bom:[...st.bom,{ id: uid(), batteryId, component: "Componente", qty:1, unitCost:100, currency:"BRL", supplierId: st.suppliers[0]?.id }]})); }
+      function updateItem(id, patch){ setState((st)=>({...st,bom:st.bom.map(b=>b.id===id?{...b,...patch}:b)})); }
+      function removeItem(id){ setState((st)=>({...st,bom:st.bom.filter(b=>b.id!==id)})); }
+      return (
+        <div className="grid gap-6">
+          {state.batteries.map((bat)=>{
+            const items = state.bom.filter(x=>x.batteryId===bat.id);
+            return (
+              <section key={bat.id} className="card rounded-2xl shadow p-6">
+                <div className="flex items-center justify-between mb-2"><h3 className="text-lg font-semibold title">{bat.name}</h3><button className="accent-light px-3 py-1 rounded" onClick={()=>addItem(bat.id)}>Adicionar componente</button></div>
+                <Table cols={[{h:"Componente",r:(r)=>(<input className="border rounded px-2 py-1 w-full" value={r.component} onChange={(e)=>updateItem(r.id,{component:e.target.value})}/>)},{h:"Qtd",r:(r)=>(<Num value={r.qty} onChange={(n)=>updateItem(r.id,{qty:n})} step={0.1}/>)},{h:"Custo unit",r:(r)=>(<Num value={r.unitCost} onChange={(n)=>updateItem(r.id,{unitCost:n})} step={10}/>)},{h:"Moeda",r:(r)=>(<select className="border rounded px-2 py-1" value={r.currency} onChange={(e)=>updateItem(r.id,{currency:e.target.value})}><option>BRL</option><option>USD</option></select>)},{h:"Fornecedor",r:(r)=>(<select className="border rounded px-2 py-1" value={r.supplierId} onChange={(e)=>updateItem(r.id,{supplierId:e.target.value})}>{state.suppliers.map(s=>(<option key={s.id} value={s.id}>{s.name}</option>))}</select>)},{h:"Ação",r:(r)=>(<button className="text-red-600" onClick={()=>removeItem(r.id)}>Remover</button>)}]} rows={items} keyFn={(r)=>r.id} />
+              </section>
+            );
+          })}
+        </div>
+      );
+    }
+
+    function ClassificacaoCustos({ state, setState }) {
+      function updateCC(id, patch){ setState((st)=>({...st,costCenters:st.costCenters.map(c=>c.id===id?{...c,...patch}:c)})); }
+      function addCC(){ setState((st)=>({...st,costCenters:[...st.costCenters,{ id: uid(), name: "Centro", monthlyCost: 30000 }]})); }
+      function removeCC(id){ setState((st)=>({...st,costCenters:st.costCenters.filter(c=>c.id!==id)})); }
+      return (
+        <div className="grid gap-6">
+          <section className="card rounded-2xl shadow p-6">
+            <h3 className="text-lg font-semibold title mb-2">Centros de custo</h3>
+            <div className="mb-2"><button className="accent-light px-3 py-1 rounded" onClick={addCC}>Adicionar</button></div>
+            <Table cols={[{h:"Nome",r:(r)=>(<input className="border rounded px-2 py-1 w-full" value={r.name} onChange={(e)=>updateCC(r.id,{name:e.target.value})}/>)},{h:"Custo mensal",r:(r)=>(<Num value={r.monthlyCost} onChange={(n)=>updateCC(r.id,{monthlyCost:n})} step={1000}/>)},{h:"Ação",r:(r)=>(<button onClick={()=>removeCC(r.id)}>Remover</button>)}]} rows={state.costCenters} keyFn={(r)=>r.id} />
+          </section>
+
+          <section className="card rounded-2xl shadow p-6">
+            <h3 className="text-lg font-semibold title mb-2">Parâmetros variáveis</h3>
+            <div className="grid md:grid-cols-3 gap-4">
+              <Field label="Tarifa fora ponta R$/kWh"><Num value={state.site.tariff_offpeak} onChange={(n)=>setState((st)=>({...st,site:{...st.site,tariff_offpeak:n}}))} step={0.05}/></Field>
+              <Field label="Tarifa ponta R$/kWh"><Num value={state.site.tariff_peak} onChange={(n)=>setState((st)=>({...st,site:{...st.site,tariff_peak:n}}))} step={0.05}/></Field>
+              <Field label="Opex anual % CAPEX"><Num value={state.site.opex_rate} onChange={(n)=>setState((st)=>({...st,site:{...st.site,opex_rate:n}}))} step={0.005}/></Field>
+            </div>
+          </section>
+        </div>
+      );
+    }
+
+    function ERP({ state, calc, setState }) {
+      const rows = calc.detail;
+      function toCSV(rows, columns) { const esc=(v)=>`"${String(v ?? "").replace(/"/g,'""')}"`; const header=columns.map(esc).join(","); const lines=rows.map((r)=>columns.map((c)=>esc(r[c])).join(",")); return [header,...lines].join("\n"); }
+      function download(name, content) { const blob=new Blob([content],{type:"text/csv;charset=utf-8;"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download=name; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url); }
+      function exportar(){ const cols=["projeto","bateria","capex_total","fixo_alocado","variavel_ano","receita_ano","mc_unit_kWh","mc_total","ponto_equilibrio_anos"]; const data=rows.map(r=>({ projeto:r.projectId, bateria:r.battery.name, capex_total:r.capex_total, fixo_alocado:r.fixed_share_year, variavel_ano:r.variable_year, receita_ano:r.revenue_year, mc_unit_kWh:r.mc_unit_kWh, mc_total:r.mc_total, ponto_equilibrio_anos:r.break_even_years })); download("erp_baterias.csv", toCSV(data, cols)); }
+      return (
+        <div className="card rounded-2xl shadow p-6">
+          <div className="flex items-center justify-between mb-4"><h3 className="text-lg font-semibold title">ERP consolidado</h3><button className="accent-light px-3 py-1 rounded" onClick={exportar}>Exportar CSV</button></div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead><tr className="bg-green-100">{["Projeto","Bateria","CAPEX","Fixo alocado ano","Variável ano","Receita ano","MC unit kWh","MC total","PE anos"].map(h=>(<th key={h} className="text-left px-3 py-2 font-medium text-green-900">{h}</th>))}</tr></thead>
+              <tbody>
+                {rows.map((r)=> (
+                  <tr key={r.projectId} className="border-b">
+                    <td className="px-3 py-2">{r.projectId.slice(0,6)}</td>
+                    <td className="px-3 py-2">{r.battery.name}</td>
+                    <td className="px-3 py-2">{fmtBRL(r.capex_total)}</td>
+                    <td className="px-3 py-2">{fmtBRL(r.fixed_share_year)}</td>
+                    <td className="px-3 py-2">{fmtBRL(r.variable_year)}</td>
+                    <td className="px-3 py-2">{fmtBRL(r.revenue_year)}</td>
+                    <td className="px-3 py-2">{fmtBRL(r.mc_unit_kWh)}</td>
+                    <td className={`px-3 py-2 ${r.mc_total>=0?'text-green-700':'text-red-700'}`}>{fmtBRL(r.mc_total)}</td>
+                    <td className="px-3 py-2">{Number.isFinite(r.break_even_years)? r.break_even_years.toFixed(1): '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    function Relatorios({ calc }) {
+      return (
+        <div className="card rounded-2xl shadow p-6">
+          <h3 className="text-lg font-semibold title mb-2">Indicadores</h3>
+          <div className="grid md:grid-cols-3 gap-4">
+            <Card title="Energia anual total" value={(calc.kpis.energy_year_total).toLocaleString('pt-BR') + ' kWh'} />
+            <Card title="Economia anual total" value={fmtBRL(calc.kpis.annual_savings_total)} />
+            <Card title="Receita em ponta" value={fmtBRL(calc.kpis.peak_revenue_total)} />
+          </div>
+        </div>
+      );
+    }
+
+    function Cenarios({ state, setState }) {
+      const s = state.site;
+      return (
+        <div className="card rounded-2xl shadow p-6">
+          <h3 className="text-lg font-semibold title mb-2">Cenários</h3>
+          <div className="grid md:grid-cols-4 gap-4 mb-4">
+            <Field label="Tarifa ponta R$/kWh"><Num value={s.tariff_peak} onChange={(n)=>setState((st)=>({...st,site:{...st.site,tariff_peak:n}}))} step={0.05}/></Field>
+            <Field label="Tarifa fora ponta R$/kWh"><Num value={s.tariff_offpeak} onChange={(n)=>setState((st)=>({...st,site:{...st.site,tariff_offpeak:n}}))} step={0.05}/></Field>
+            <Field label="Ciclos por dia"><Num value={s.cycles_per_day} onChange={(n)=>setState((st)=>({...st,site:{...st.site,cycles_per_day:n}}))} step={0.1}/></Field>
+            <Field label="Taxa de desconto"><Num value={s.discount_rate} onChange={(n)=>setState((st)=>({...st,site:{...st.site,discount_rate:n}}))} step={0.01}/></Field>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead><tr className="bg-green-100"><th className="px-3 py-2 text-left text-green-900">Cenário</th><th className="px-3 py-2 text-left text-green-900">LCOES</th><th className="px-3 py-2 text-left text-green-900">ROI</th><th className="px-3 py-2 text-left text-green-900">Payback</th></tr></thead>
+              <tbody>
+                {[{name:"Atual"},{name:"+10% tarifa ponta"},{name:"-10% fora ponta"}].map((c, i) => {
+                  const peak = i===1 ? s.tariff_peak*1.1 : s.tariff_peak;
+                  const off = i===2 ? s.tariff_offpeak*0.9 : s.tariff_offpeak;
+                  const projected = compute({ ...state, site: { ...s, tariff_peak: peak, tariff_offpeak: off } });
+                  return (
+                    <tr key={i} className="border-b">
+                      <td className="px-3 py-2">{c.name}</td>
+                      <td className="px-3 py-2">{fmtBRL(projected.kpis.lcoes)}</td>
+                      <td className="px-3 py-2">{pct(projected.kpis.roi)}</td>
+                      <td className="px-3 py-2">{Number.isFinite(projected.kpis.payback_years)? projected.kpis.payback_years.toFixed(1): '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    function compute(state) {
+      const s = state.site;
+      const monthlyFixedOverhead = state.costCenters.reduce((acc,c)=>acc+c.monthlyCost,0);
+      const projects = state.projects.map((p)=>{
+        const b = state.batteries.find(x=>x.id===p.batteryId);
+        const inv = state.inverters.find(x=>x.id===p.inverterId);
+        const qty = Math.max(0,p.qty||0);
+        if(!b||!inv||qty===0) return null;
+        const capex_batt = b.capacity_kWh * b.cost_per_kWh * qty;
+        const capex_inv = inv.power_kW * inv.cost_per_kW;
+        const capex_install = b.install_cost * qty;
+        const capex_total = capex_batt + capex_inv + capex_install;
+        const opex_year = capex_total * s.opex_rate;
+        const usable_kWh = b.capacity_kWh * b.dod * b.eff_rt;
+        const cycles_year = s.cycles_per_day * 365;
+        const energy_year_kWh = usable_kWh * cycles_year * qty;
+        const arbitrage = Math.max(0,(s.tariff_peak - s.tariff_offpeak)) * energy_year_kWh;
+        const peak_revenue = s.export_peak_price * 0.2 * energy_year_kWh;
+        const demand_savings = inv.power_kW * (s.demand_charge_savings_per_kW_month * 12);
+        const revenue_year = arbitrage + peak_revenue + demand_savings;
+        const crfVal = crf(s.discount_rate, s.life_years);
+        const annualized_capex = capex_total * crfVal;
+        const variable_year = opex_year; // variável simplificado
+        const totalUnitsEnergy = state.projects.reduce((a,q)=>{
+          const bb = state.batteries.find(x=>x.id===q.batteryId); const ii = state.inverters.find(x=>x.id===q.inverterId); if(!bb||!ii) return a; const uq = Math.max(0,q.qty||0); return a + (bb.capacity_kWh*bb.dod*bb.eff_rt*s.cycles_per_day*365*uq); },0) || 1;
+        const fixed_share_year = monthlyFixedOverhead*12 * (energy_year_kWh/totalUnitsEnergy);
+        const lcoes = (annualized_capex + opex_year) / Math.max(1, energy_year_kWh);
+        const mc_unit_kWh = Math.max(0,(s.tariff_peak - s.tariff_offpeak)) - (lcoes); // margem unitária por kWh armazenado
+        const mc_total = mc_unit_kWh * energy_year_kWh;
+        const break_even_years = (annualized_capex + fixed_share_year) > 0 && (revenue_year - variable_year) > 0 ? (annualized_capex + fixed_share_year) / (revenue_year - variable_year) : Infinity;
+        const payback_years = revenue_year > 0 ? capex_total / revenue_year : Infinity;
+        const roi = revenue_year / Math.max(1, capex_total);
+        return { projectId:p.id, battery:b, inverter:inv, qty, capacity_total_kWh:b.capacity_kWh*qty, capex_total, opex_year, energy_year_kWh, lcoes, revenue_year, peak_revenue, variable_year, fixed_share_year, mc_unit_kWh, mc_total, break_even_years, payback_years, roi };
+      }).filter(Boolean);
+
+      const energy_year_total = projects.reduce((s,x)=>s+x.energy_year_kWh,0);
+      const annual_savings_total = projects.reduce((s,x)=>s+(x.revenue_year - x.variable_year),0);
+      const peak_revenue_total = projects.reduce((s,x)=>s+x.peak_revenue,0);
+      const capex_total = projects.reduce((s,x)=>s+x.capex_total,0);
+      const weighted_eff = (()=>{ const w=projects.reduce((a,x)=>a+x.energy_year_kWh,0)||1; return projects.reduce((a,x)=>a+(x.battery.eff_rt*x.energy_year_kWh/w),0); })();
+      const lcoes = (()=>{ const annualized_capex = capex_total * crf(s.discount_rate, s.life_years); const opex_total = capex_total * s.opex_rate; return (annualized_capex + opex_total)/Math.max(1,energy_year_total); })();
+      const roi = annual_savings_total / Math.max(1,capex_total);
+      const payback_years = annual_savings_total>0 ? capex_total/annual_savings_total : Infinity;
+
+      return { detail: projects, kpis: { energy_year_total, annual_savings_total, peak_revenue_total, weighted_eff, lcoes, roi, payback_years } };
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
